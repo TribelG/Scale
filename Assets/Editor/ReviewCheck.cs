@@ -1,0 +1,17 @@
+using UnityEngine;
+using UnityEditor;
+using System.IO;
+using System.Reflection;
+using System.Linq;
+[InitializeOnLoad]public static class ReviewCheck{
+ static int stage;static double start;static float time;static InteractableCube cube;static PressureButton button;static Transform[] doors;static Quaternion[] closed;static Vector3 original;
+ static ReviewCheck(){if(SessionState.GetBool("ReviewCheck",false)){EditorApplication.update+=Tick;start=EditorApplication.timeSinceStartup;}if(SessionState.GetBool("ReviewBuild",false))EditorApplication.update+=BuildReady;}
+ public static void Run(){stage=0;SessionState.SetBool("ReviewCheck",true);EditorApplication.update+=Tick;start=EditorApplication.timeSinceStartup;EditorApplication.EnterPlaymode();}
+ static void Tick(){try{if(!EditorApplication.isPlaying||EditorApplication.isCompiling||EditorApplication.timeSinceStartup-start<3)return;var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+ if(stage==0){typeof(GameFlow).GetMethod("SetPage",flags).Invoke(GameFlow.Instance,new object[]{"Game"});button=Object.FindFirstObjectByType<PressureButton>();doors=Object.FindObjectsByType<Transform>(FindObjectsSortMode.None).Where(t=>t.name.StartsWith("Door leaf")).ToArray();closed=doors.Select(d=>d.rotation).ToArray();cube=GameObject.Find("mini cube").GetComponent<InteractableCube>();original=cube.transform.position;var b=button.GetComponent<Collider>().bounds;cube.Body.isKinematic=false;cube.transform.position=new Vector3(b.center.x,b.max.y+.51f,b.center.z);cube.Body.position=cube.transform.position;cube.Body.linearVelocity=Vector3.zero;time=Time.time;stage=1;}
+ else if(stage==1&&Time.time-time>2){if(doors.Any(d=>Quaternion.Angle(d.rotation,closed[System.Array.IndexOf(doors,d)])<60))throw new System.Exception("Pressure plate did not open puzzle doors");cube.transform.position=original;cube.Body.position=original;cube.Body.linearVelocity=Vector3.zero;time=Time.time;stage=2;}
+ else if(stage==2&&Time.time-time>2){for(int i=0;i<doors.Length;i++)if(Quaternion.Angle(doors[i].rotation,closed[i])>2)throw new System.Exception("Doors did not close");var gun=Object.FindFirstObjectByType<ManipulatorView>();foreach(var r in gun.model.GetComponentsInChildren<Renderer>(true))foreach(var m in r.sharedMaterials)if(m.GetFloat("_Surface")!=0||m.GetColor("_BaseColor").a<1||m.GetFloat("_Cull")!=0)throw new System.Exception("Gun has transparent or one-sided material");File.WriteAllText("../review-check.txt","PASS: pressure plate opens and closes restored doors; gun is opaque and double-sided.");Finish();}}
+ catch(System.Exception e){Debug.LogException(e);File.WriteAllText("../review-check.txt",e.ToString());Finish();}}
+ static void Finish(){SessionState.SetBool("ReviewCheck",false);EditorApplication.update-=Tick;SessionState.SetBool("ReviewBuild",true);EditorApplication.update+=BuildReady;EditorApplication.ExitPlaymode();}
+ static void BuildReady(){if(EditorApplication.isPlayingOrWillChangePlaymode)return;EditorApplication.update-=BuildReady;SessionState.SetBool("ReviewBuild",false);if(!File.ReadAllText("../review-check.txt").StartsWith("PASS"))return;var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{"Assets/Scenes/Blockout.unity"},locationPathName="Builds/WindowsMenu/Scale.exe",target=BuildTarget.StandaloneWindows64,options=BuildOptions.None});File.WriteAllText("../review-build.txt",report.summary.result.ToString());}
+}

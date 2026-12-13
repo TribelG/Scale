@@ -1,0 +1,18 @@
+using UnityEngine;
+using UnityEditor;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+[InitializeOnLoad]public static class ChuteExpansionCheck{
+ static int stage;static double start;static float time;static InteractableCube[] cubes;static InteractableCube board;static bool[] seen;
+ static ChuteExpansionCheck(){if(SessionState.GetBool("ChuteCheck",false)){EditorApplication.update+=Tick;start=EditorApplication.timeSinceStartup;}if(SessionState.GetBool("ChuteBuild",false))EditorApplication.update+=BuildReady;}
+ public static void PrepareRun(){ChuteExpansion.Prepare();Run();} public static void Run(){stage=0;SessionState.SetBool("ChuteCheck",true);EditorApplication.update+=Tick;start=EditorApplication.timeSinceStartup;EditorApplication.EnterPlaymode();}
+ static void Tick(){try{if(!EditorApplication.isPlaying||EditorApplication.isCompiling||EditorApplication.timeSinceStartup-start<3)return;
+ if(stage==0){cubes=new[]{"mini cube","cube 1","cube 2","cube 3"}.Select(n=>GameObject.Find(n).GetComponent<InteractableCube>()).ToArray();seen=new bool[4];foreach(var c in cubes)if(Vector3.Distance(c.transform.position,c.GetComponent<CubeRecovery>().outlet.position)>.2f)throw new System.Exception("Cube does not start in its tube: "+c.name);typeof(GameFlow).GetMethod("SetPage",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(GameFlow.Instance,new object[]{"Game"});time=Time.time;stage=1;}
+ else if(stage==1&&Time.time-time>3){foreach(var c in cubes)if(c.transform.position.y>1.3f)throw new System.Exception("Cube failed initial fall: "+c.name+" "+c.transform.position);var pool=Object.FindFirstObjectByType<AcidPool>();board=GameObject.Find("mega most(bridge)").GetComponent<InteractableCube>();foreach(var c in cubes){c.transform.position=pool.transform.position;pool.StartCoroutine(AcidBreakup.Run(c,pool.fragmentMaterial,()=>{}));}board.transform.position=pool.transform.position;pool.StartCoroutine(AcidBreakup.Run(board,pool.fragmentMaterial,()=>{}));time=Time.time;stage=2;}
+ else if(stage==2){for(int i=0;i<4;i++)if(!cubes[i].IsDissolving&&cubes[i].transform.position.y>5.5f&&cubes[i].transform.position.y<13)seen[i]=true;if(Time.time-time>10){if(board.gameObject.activeSelf)throw new System.Exception("Board regenerated");for(int i=0;i<4;i++)if(!seen[i]||cubes[i].IsDissolving||cubes[i].transform.position.y>1.3f)throw new System.Exception("Cube failed chute recovery: "+cubes[i].name);File.WriteAllText("../chute-expansion-check.txt","PASS: all four cubes spawn in tubes, fall on start, recover through tubes after acid; board stays removed.");Finish();}}
+ }catch(System.Exception e){Debug.LogException(e);File.WriteAllText("../chute-expansion-check.txt",e.ToString());Finish();}}
+ static void Finish(){SessionState.SetBool("ChuteCheck",false);EditorApplication.update-=Tick;SessionState.SetBool("ChuteBuild",true);EditorApplication.update+=BuildReady;EditorApplication.ExitPlaymode();}
+ static void BuildReady(){if(EditorApplication.isPlayingOrWillChangePlaymode)return;EditorApplication.update-=BuildReady;SessionState.SetBool("ChuteBuild",false);if(!File.ReadAllText("../chute-expansion-check.txt").StartsWith("PASS")){if(Application.isBatchMode)EditorApplication.Exit(1);return;}var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{"Assets/Scenes/Blockout.unity"},locationPathName="Builds/WindowsMenu/Scale.exe",target=BuildTarget.StandaloneWindows64,options=BuildOptions.None});File.WriteAllText("../chute-expansion-build.txt",report.summary.result.ToString());if(Application.isBatchMode)EditorApplication.Exit(report.summary.result==UnityEditor.Build.Reporting.BuildResult.Succeeded?0:1);}
+}
+

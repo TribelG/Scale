@@ -21,7 +21,7 @@ public class ComplaintButton : MonoBehaviour
     Vector3 capPosition;
     public void Press(){if(Time.unscaledTime<pressUntil)return;subtitle=phrases[next];next=(next+1)%phrases.Length;expires=Time.unscaledTime+6;pressUntil=Time.unscaledTime+.35f;}
     void Update(){if(cap)cap.localPosition=capPosition+Vector3.down*(Time.unscaledTime<pressUntil?.06f:0);}
-    void OnGUI(){if(Time.unscaledTime>=expires||string.IsNullOrEmpty(subtitle))return;
+    void OnGUI(){if(GameFlow.GameplayBlocked)return;if(Time.unscaledTime>=expires||string.IsNullOrEmpty(subtitle))return;
         float width=Mathf.Min(Screen.width-32,900);var style=new GUIStyle(GUI.skin.label){fontSize=Mathf.Clamp(Screen.height/35,16,26),alignment=TextAnchor.MiddleCenter,wordWrap=true,padding=new RectOffset(16,16,10,10)};style.normal.textColor=Color.white;
         float height=style.CalcHeight(new GUIContent(subtitle),width);var rect=new Rect((Screen.width-width)/2,Screen.height-height-115,width,height);
         var old=GUI.color;GUI.color=new Color(0,0,0,.8f);GUI.DrawTexture(rect,Texture2D.whiteTexture);GUI.color=old;GUI.Label(rect,subtitle,style);
@@ -42,4 +42,5 @@ public class ComplaintButton : MonoBehaviour
         }
     }
 }
+
 

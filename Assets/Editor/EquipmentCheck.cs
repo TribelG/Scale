@@ -1,0 +1,17 @@
+using UnityEngine;
+using UnityEditor;
+using System.Reflection;
+using System.IO;
+[InitializeOnLoad] public static class EquipmentCheck{
+ public static void PrepareRun(){EquipmentSetup.Prepare();Run();} static int stage;static double start;static BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+ static EquipmentCheck(){if(SessionState.GetBool("EquipmentChecking",false)){EditorApplication.update+=Tick;start=EditorApplication.timeSinceStartup;}if(SessionState.GetBool("EquipmentBuildPending",false))EditorApplication.delayCall+=Build;}
+ public static void Run(){SessionState.SetBool("EquipmentChecking",true);start=EditorApplication.timeSinceStartup;EditorApplication.update-=Tick;EditorApplication.update+=Tick;EditorApplication.EnterPlaymode();}
+ static void Tick(){try{if(!EditorApplication.isPlaying||EditorApplication.isCompiling)return;if(EditorApplication.timeSinceStartup-start<4)return;var camera=Object.FindFirstObjectByType<Camera>();var player=GameObject.Find("Player").GetComponent<CharacterController>();
+ if(stage==0){if(player.transform.position.y>1)throw new System.Exception("Player not on arrival floor: "+player.transform.position);typeof(GameFlow).GetMethod("SetPage",flags).Invoke(GameFlow.Instance,new object[]{"Game"});var cube=Object.FindFirstObjectByType<InteractableCube>();typeof(Camera).GetField("held",flags).SetValue(camera,cube);stage=1;start=EditorApplication.timeSinceStartup;}
+ else if(stage==1){var beam=camera.transform.Find("Gravity beam").GetComponent<LineRenderer>();if(!beam.enabled||beam.positionCount!=20)throw new System.Exception("Grab beam missing");typeof(Camera).GetField("held",flags).SetValue(camera,null);var lift=System.Array.Find(Object.FindObjectsByType<LevelLift>(FindObjectsSortMode.None),l=>l.departure);player.enabled=false;player.transform.position=lift.transform.position+Vector3.up*.03f;player.enabled=true;stage=2;start=EditorApplication.timeSinceStartup;}
+ else if(stage==2){var lift=System.Array.Find(Object.FindObjectsByType<LevelLift>(FindObjectsSortMode.None),l=>l.departure);if(!lift.Finished)throw new System.Exception("Lift did not finish departure");File.WriteAllText("../equipment-check.txt","PASS: arrival spawn below roof, held-object beam, exit lift close and completion.");SessionState.SetBool("EquipmentChecking",false);SessionState.SetBool("EquipmentBuildPending",true);EditorApplication.update-=Tick;EditorApplication.ExitPlaymode();}}
+ catch(System.Exception e){Debug.LogException(e);File.WriteAllText("../equipment-check.txt",e.ToString());SessionState.SetBool("EquipmentChecking",false);EditorApplication.update-=Tick;EditorApplication.ExitPlaymode();}}
+ static void Build(){SessionState.SetBool("EquipmentBuildPending",false);try{var catalog=JsonUtility.FromJson<GameFlow.Catalog>(File.ReadAllText("Assets/Resources/Levels.json"));var report=UnityEditor.BuildPipeline.BuildPlayer(new UnityEditor.BuildPlayerOptions{scenes=System.Array.ConvertAll(catalog.levels,l=>"Assets/Scenes/"+l.scene+".unity"),locationPathName="Builds/WindowsMenu/Scale.exe",target=UnityEditor.BuildTarget.StandaloneWindows64,options=UnityEditor.BuildOptions.None});File.WriteAllText("../equipment-build-result.txt",report.summary.result.ToString());if(Application.isBatchMode)EditorApplication.Exit(report.summary.result==UnityEditor.Build.Reporting.BuildResult.Succeeded?0:1);}catch(System.Exception e){File.WriteAllText("../equipment-build-result.txt",e.ToString());}}
+}
+
+

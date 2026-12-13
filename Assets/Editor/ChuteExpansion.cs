@@ -1,0 +1,11 @@
+using UnityEngine;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using System.IO;
+[InitializeOnLoad]public static class ChuteExpansion{
+ static ChuteExpansion(){EditorApplication.delayCall+=Pending;}
+ static void Pending(){if(!File.Exists("../chute-expansion-request.txt"))return;if(EditorApplication.isPlayingOrWillChangePlaymode){EditorApplication.isPlaying=false;EditorApplication.delayCall+=Pending;return;}File.Delete("../chute-expansion-request.txt");try{EditorSceneManager.SaveOpenScenes();Prepare();ChuteExpansionCheck.Run();}catch(System.Exception e){Debug.LogException(e);File.WriteAllText("../chute-expansion-check.txt",e.ToString());}}
+ public static void Prepare(){var scene=EditorSceneManager.OpenScene("Assets/Scenes/Blockout.unity");var template=GameObject.Find("Cube dispenser");if(!template)throw new System.Exception("First-room dispenser missing");foreach(string name in new[]{"mini cube","cube 1","cube 2","cube 3"}){var cube=GameObject.Find(name);if(!cube)throw new System.Exception("Missing cube "+name);Transform chute=template.transform;if(name!="mini cube"){string chuteName="Cube dispenser - "+name;var old=GameObject.Find(chuteName);if(old)Object.DestroyImmediate(old);var copy=Object.Instantiate(template);copy.name=chuteName;chute=copy.transform;chute.position=new Vector3(cube.transform.position.x,template.transform.position.y,cube.transform.position.z);}
+ var outlet=chute.Find("Cube release point");var recovery=cube.GetComponent<CubeRecovery>();if(!recovery)recovery=cube.AddComponent<CubeRecovery>();recovery.permanent=false;recovery.outlet=outlet;if(!cube.GetComponent<InteractableCube>())cube.AddComponent<InteractableCube>();cube.transform.SetPositionAndRotation(outlet.position,outlet.rotation);EditorUtility.SetDirty(recovery);}
+ var board=GameObject.Find("mega most(bridge)");if(!board)throw new System.Exception("Board missing");var policy=board.GetComponent<CubeRecovery>();if(!policy)policy=board.AddComponent<CubeRecovery>();policy.permanent=true;policy.outlet=null;EditorUtility.SetDirty(policy);EditorSceneManager.SaveScene(scene);AssetDatabase.SaveAssets();Debug.Log("CHUTE EXPANSION: four cubes start in four chutes; board has no regeneration");}
+}
